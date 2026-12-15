@@ -19,7 +19,7 @@ def main() -> None:
     sql_path = PROJECT_ROOT / "db" / "init.sql"
     sql_text = sql_path.read_text(encoding="utf-8")
 
-    print(f"Connecting to Postgres: {settings.database_url}")
+    print("Connecting to configured PostgreSQL database...")
     with psycopg.connect(settings.database_url) as conn:
         with conn.cursor() as cur:
             cur.execute(sql_text)
