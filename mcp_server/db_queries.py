@@ -29,27 +29,34 @@ def fetch_employee_profile(conn: Any, employee_id: str) -> dict[str, Any]:
 def fetch_leave_balance(conn: Any, employee_id: str, leave_year: int = 2026) -> dict[str, Any]:
     """Fetch leave entitlements, used days, and remaining days for an employee."""
     emp_id = employee_id.strip().upper()
+    base_select = """
+        SELECT e.employee_id, e.full_name, e.department,
+               lb.leave_year,
+               lb.annual_total, lb.annual_used, (lb.annual_total - lb.annual_used) AS annual_remaining,
+               lb.sick_total, lb.sick_used, (lb.sick_total - lb.sick_used) AS sick_remaining,
+               lb.casual_total, lb.casual_used, (lb.casual_total - lb.casual_used) AS casual_remaining
+        FROM employees e
+        JOIN leave_balances lb ON e.employee_id = lb.employee_id
+    """
     with conn.cursor() as cur:
         cur.execute(
-            """
-            SELECT e.employee_id, e.full_name, e.department,
-                   lb.leave_year,
-                   lb.annual_total, lb.annual_used, (lb.annual_total - lb.annual_used) AS annual_remaining,
-                   lb.sick_total, lb.sick_used, (lb.sick_total - lb.sick_used) AS sick_remaining,
-                   lb.casual_total, lb.casual_used, (lb.casual_total - lb.casual_used) AS casual_remaining
-            FROM employees e
-            JOIN leave_balances lb ON e.employee_id = lb.employee_id
-            WHERE e.employee_id = %s AND lb.leave_year = %s
-            """,
+            base_select + " WHERE e.employee_id = %s AND lb.leave_year = %s",
             (emp_id, leave_year),
         )
         row = cur.fetchone()
+        if not row:
+            # Fallback to the employee's latest active leave year if model guessed another year
+            cur.execute(
+                base_select + " WHERE e.employee_id = %s ORDER BY lb.leave_year DESC LIMIT 1",
+                (emp_id,),
+            )
+            row = cur.fetchone()
     if not row:
         return {
             "found": False,
             "employee_id": emp_id,
             "leave_year": leave_year,
-            "message": f"No {leave_year} leave balance record found for employee {emp_id}.",
+            "message": f"No leave balance record found for employee {emp_id}.",
         }
     record = dict(row)
     record["total_remaining"] = (
