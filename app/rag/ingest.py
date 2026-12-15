@@ -5,11 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 import logging
 
-from openai import OpenAI
 from pgvector.psycopg import register_vector
 import psycopg
 
 from app.config import get_settings
+from app.llm.factory import embed_texts
 from app.rag.chunker import load_all_policy_chunks
 
 logger = logging.getLogger(__name__)
@@ -21,8 +21,8 @@ def ingest_policies(force: bool = False) -> int:
     Returns the number of chunks stored.
     """
     settings = get_settings()
-    if not settings.has_openai_key:
-        logger.warning("OPENAI_API_KEY not configured; skipping policy embedding ingestion.")
+    if not settings.has_llm_key:
+        logger.warning("No GEMINI_API_KEY or OPENAI_API_KEY configured; skipping policy embedding ingestion.")
         return 0
 
     chunks = load_all_policy_chunks(Path(settings.policy_dir))
@@ -39,13 +39,8 @@ def ingest_policies(force: bool = False) -> int:
                 logger.info("Policy vector table already populated (%d chunks).", existing_count)
                 return existing_count
 
-            client = OpenAI(api_key=settings.openai_api_key)
             texts = [c.content for c in chunks]
-            resp = client.embeddings.create(
-                model=settings.openai_embedding_model,
-                input=texts,
-            )
-            embeddings = [item.embedding for item in resp.data]
+            embeddings = embed_texts(texts)
 
             if force:
                 cur.execute("TRUNCATE TABLE policy_chunks RESTART IDENTITY")
@@ -64,5 +59,5 @@ def ingest_policies(force: bool = False) -> int:
                     (chunk.doc_name, chunk.section_title, chunk.chunk_index, chunk.content, emb),
                 )
         conn.commit()
-    logger.info("Ingested %d policy chunks into pgvector.", len(chunks))
+    logger.info("Ingested %d policy chunks into pgvector (%s).", len(chunks), settings.active_llm_provider)
     return len(chunks)

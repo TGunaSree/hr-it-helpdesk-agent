@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +18,19 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # Provider selection: "auto", "gemini", or "openai"
+    llm_provider: str = "auto"
+
+    # Google Gemini (Free Tier supported)
+    gemini_api_key: str = ""
+    gemini_chat_model: str = "gemini-2.5-flash"
+    gemini_embedding_model: str = "gemini-embedding-001"
+
+    # Voice TTS: "auto", "edge", or "openai"
+    tts_provider: str = "auto"
+    edge_tts_voice: str = "en-US-AriaNeural"
+
+    # OpenAI (Optional)
     openai_api_key: str = ""
     openai_chat_model: str = "gpt-4o-mini"
     openai_embedding_model: str = "text-embedding-3-small"
@@ -38,9 +52,40 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     @property
+    def has_gemini_key(self) -> bool:
+        key = (self.gemini_api_key or "").strip()
+        return bool(key) and not key.startswith("your-gemini-")
+
+    @property
     def has_openai_key(self) -> bool:
         key = (self.openai_api_key or "").strip()
         return bool(key) and not key.startswith("sk-your-")
+
+    @property
+    def active_llm_provider(self) -> Literal["gemini", "openai", "none"]:
+        pref = (self.llm_provider or "auto").strip().lower()
+        if pref == "gemini":
+            return "gemini" if self.has_gemini_key else "none"
+        if pref == "openai":
+            return "openai" if self.has_openai_key else "none"
+        if self.has_gemini_key:
+            return "gemini"
+        if self.has_openai_key:
+            return "openai"
+        return "none"
+
+    @property
+    def has_llm_key(self) -> bool:
+        return self.active_llm_provider != "none"
+
+    @property
+    def active_tts_provider(self) -> Literal["edge", "openai"]:
+        pref = (self.tts_provider or "auto").strip().lower()
+        if pref == "openai" and self.has_openai_key:
+            return "openai"
+        if pref == "edge":
+            return "edge"
+        return "openai" if (self.active_llm_provider == "openai" and self.has_openai_key) else "edge"
 
     @property
     def has_monday_config(self) -> bool:

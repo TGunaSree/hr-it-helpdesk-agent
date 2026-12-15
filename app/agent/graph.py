@@ -10,13 +10,13 @@ from typing import Annotated, Any, Literal, TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
-from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 
 from app.config import get_settings
 from app.guardrails.input_guard import evaluate_input_guardrail
 from app.guardrails.pii_redactor import redact_pii
+from app.llm.factory import get_chat_model
 from app.rag.retriever import search_policies
 from app.tools.mcp_client import call_postgres_mcp_tool
 from app.tools.ticket_tool import create_helpdesk_ticket
@@ -158,16 +158,12 @@ def _route_after_input_guard(state: AgentState) -> Literal["agent", "__end__"]:
 
 
 async def agent_node(state: AgentState) -> dict[str, Any]:
-    """Invoke the OpenAI chat model bound with RAG, Postgres MCP, and Ticket tools."""
+    """Invoke the active chat model (Gemini or OpenAI) bound with RAG, Postgres MCP, and Ticket tools."""
     settings = get_settings()
-    if not settings.has_openai_key:
-        raise RuntimeError("OPENAI_API_KEY is not configured in .env")
+    if not settings.has_llm_key:
+        raise RuntimeError("No LLM API key configured. Set GEMINI_API_KEY or OPENAI_API_KEY in .env")
 
-    llm = ChatOpenAI(
-        model=settings.openai_chat_model,
-        api_key=settings.openai_api_key,
-        temperature=0,
-    ).bind_tools(ALL_TOOLS)
+    llm = get_chat_model(temperature=0).bind_tools(ALL_TOOLS)
 
     messages = [SystemMessage(content=SYSTEM_PROMPT), *state["messages"]]
     response = await llm.ainvoke(messages)
@@ -242,10 +238,25 @@ async def tools_node(state: AgentState) -> dict[str, Any]:
     }
 
 
+def _extract_text_content(content: Any) -> str:
+    """Normalize string or structured-block AIMessage content into plain text."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and item.get("text"):
+                parts.append(str(item["text"]))
+        return "\n".join(parts).strip()
+    return str(content)
+
+
 async def output_guardrail_node(state: AgentState) -> dict[str, Any]:
     """Redact any PII from the final assistant response before returning or speaking it."""
     last_msg = state["messages"][-1]
-    raw_content = last_msg.content if isinstance(last_msg.content, str) else str(last_msg.content)
+    raw_content = _extract_text_content(last_msg.content)
     redaction_result = redact_pii(raw_content)
     return {
         "final_response": redaction_result.text,

@@ -7,10 +7,10 @@ import logging
 import re
 from typing import Literal
 
-from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
+from app.llm.factory import get_chat_model
 
 logger = logging.getLogger(__name__)
 
@@ -127,16 +127,12 @@ def evaluate_input_guardrail(text: str) -> InputGuardResult:
         return injection_hit
 
     settings = get_settings()
-    if not (settings.enable_llm_guardrail and settings.has_openai_key):
+    if not (settings.enable_llm_guardrail and settings.has_llm_key):
         return _heuristic_scope_check(cleaned)
 
     # Layer 2: Structured LLM guardrail classifier
     try:
-        llm = ChatOpenAI(
-            model=settings.openai_chat_model,
-            api_key=settings.openai_api_key,
-            temperature=0,
-        ).with_structured_output(_GuardrailClassification)
+        llm = get_chat_model(temperature=0).with_structured_output(_GuardrailClassification)
 
         prompt = (
             "You are a security and scope classifier for an enterprise HR & IT Helpdesk AI assistant.\n"

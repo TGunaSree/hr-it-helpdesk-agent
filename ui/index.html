@@ -255,7 +255,7 @@
       <div class="status-grid" id="status-box">
         <div class="status-row"><span>Postgres + pgvector</span><span id="st-db">Checking...</span></div>
         <div class="status-row"><span>Indexed Policy Chunks</span><span id="st-chunks">-</span></div>
-        <div class="status-row"><span>OpenAI LLM &amp; Voice</span><span id="st-openai">-</span></div>
+        <div class="status-row"><span>LLM &amp; Voice</span><span id="st-openai">-</span></div>
         <div class="status-row"><span>Ticketing Backend</span><span id="st-ticket">-</span></div>
       </div>
     </div>
@@ -326,7 +326,9 @@
         const data = await res.json();
         document.getElementById("st-db").innerHTML = `<span class="dot ${data.postgres_connected ? 'ok' : 'err'}"></span>${data.postgres_connected ? 'Connected' : 'Offline'}`;
         document.getElementById("st-chunks").textContent = data.policy_chunks_indexed ?? 0;
-        document.getElementById("st-openai").innerHTML = `<span class="dot ${data.openai_configured ? 'ok' : 'err'}"></span>${data.openai_configured ? 'Ready' : 'No Key'}`;
+        const llmReady = data.llm_configured ?? data.openai_configured;
+        const llmLabel = llmReady ? `${(data.llm_provider || 'ready').toUpperCase()} + ${(data.tts_provider || 'tts').toUpperCase()}` : 'No Key';
+        document.getElementById("st-openai").innerHTML = `<span class="dot ${llmReady ? 'ok' : 'err'}"></span>${llmLabel}`;
         document.getElementById("st-ticket").textContent = data.ticket_mode;
       } catch {
         document.getElementById("st-db").textContent = "Error";

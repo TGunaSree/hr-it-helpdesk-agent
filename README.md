@@ -1,6 +1,6 @@
 # Acme Corp HR & IT Helpdesk Agent
 
-An agentic **HR & IT Helpdesk Assistant** built with **LangGraph**, **PostgreSQL + pgvector** (RAG), a **PostgreSQL MCP Server** (`MCPServer`), **OpenAI Whisper + TTS** (Voice), **multi-layer Guardrails** (prompt-injection blocking, domain scoping, PII redaction), and **monday.com / Postgres ticket creation**.
+An agentic **HR & IT Helpdesk Assistant** built with **LangGraph**, **PostgreSQL + pgvector** (RAG), a **PostgreSQL MCP Server** (`MCPServer`), **Google Gemini Free Tier / OpenAI + Edge Neural TTS** (Voice), **multi-layer Guardrails** (prompt-injection blocking, domain scoping, PII redaction), and **monday.com / Postgres ticket creation**.
 
 ---
 
@@ -8,30 +8,30 @@ An agentic **HR & IT Helpdesk Assistant** built with **LangGraph**, **PostgreSQL
 
 ```mermaid
 flowchart TD
-    U[Employee Text or Voice] -->|Audio| STT[OpenAI Whisper STT]
+    U[Employee Text or Voice] -->|Audio| STT[Gemini Audio / Whisper STT]
     STT -->|Transcribed Text| IG[Input Guardrail: Injection + HR/IT Scope]
     U -->|Text| IG
     IG -->|Blocked / Refused| REF[Safe Refusal Response]
     IG -->|Passed| LG[LangGraph Agent Orchestrator]
     LG <-->|Semantic Search| RAG[(pgvector Policy Chunks)]
-    LG <-->|MCP stdio Protocol| MCP[FastMCP Postgres Server]
+    LG <-->|MCP stdio Protocol| MCP[MCPServer Postgres]
     MCP <--> PG[(PostgreSQL: Employees, Leave, Assets, Tickets)]
     LG -->|Create Ticket| TKT[monday.com API or Postgres Mock]
     LG --> OG[Output Guardrail: PII Redactor]
-    REF --> TTS[OpenAI TTS MP3]
+    REF --> TTS[Edge Neural TTS / OpenAI TTS]
     OG --> TTS
     OG --> OUT[Chat UI Response + Citations]
     TTS --> OUT
 ```
 
 ### Key Features
-- **Agentic Framework (`app/agent/graph.py`):** Explicit LangGraph `StateGraph` (`input_guardrail -> agent <-> tools -> output_guardrail`).
-- **RAG over HR/IT Policies (`app/rag/`):** Section-aware Markdown chunker + OpenAI `text-embedding-3-small` embeddings stored in PostgreSQL `pgvector`, returning exact document & section citations (`01_leave_and_pto_policy.md § Annual Paid Leave`).
+- **Agentic Framework (`app/agent/graph.py`):** Explicit LangGraph `StateGraph` (`input_guardrail -> agent <-> tools -> output_guardrail`) supporting both **Google Gemini** (free tier via `gemini-2.5-flash`) and **OpenAI** (`gpt-4o-mini`).
+- **RAG over HR/IT Policies (`app/rag/`):** Section-aware Markdown chunker + 1536-dim embeddings (`gemini-embedding-001` or `text-embedding-3-small`) stored in PostgreSQL `pgvector`, returning exact document & section citations (`01_leave_and_pto_policy.md § Annual Paid Leave`).
 - **PostgreSQL via MCP (`mcp_server/server.py`):** Standalone `MCPServer` exposing parameterized PostgreSQL tools (`get_leave_balance`, `get_employee_profile`, `get_employee_assets`, `list_employee_tickets`, `lookup_employee_by_name`, `create_db_ticket`) invoked over official `mcp` stdio transport.
 - **Defense-in-Depth Guardrails (`app/guardrails/`):**
-  - **Input Guardrail:** Deterministic regex rules + structured `gpt-4o-mini` classifier to block prompt injections / SQL coercion and refuse off-topic requests outside HR & IT.
+  - **Input Guardrail:** Deterministic regex rules + structured LLM classifier to block prompt injections / SQL coercion and refuse off-topic requests outside HR & IT.
   - **Output Guardrail:** Deterministic PII redactor scrubbing personal/work emails (while preserving official helpdesk aliases like `security@acme.example`), phone numbers, SSN/PAN/Aadhaar, compensation/salary, and home addresses before returning text **or** synthesizing speech.
-- **Voice Interface (`app/voice/service.py` & `ui/index.html`):** Browser microphone recording & audio upload -> OpenAI Whisper (`whisper-1`) STT -> **same LangGraph + guardrails pipeline** -> OpenAI TTS (`tts-1`) MP3 playback.
+- **Voice Interface (`app/voice/service.py` & `ui/index.html`):** Browser microphone recording & audio upload -> Gemini Audio (or Whisper) STT -> **same LangGraph + guardrails pipeline** -> Edge Neural TTS (or OpenAI TTS) MP3 playback.
 - **Ticketing (`app/tools/ticket_tool.py`):** Creates live items on **monday.com** via GraphQL v2 when `MONDAY_API_KEY` & `MONDAY_BOARD_ID` are set, or persists tickets (`TKT-XXXXXX`) in PostgreSQL when running in mock mode.
 
 ---
@@ -41,7 +41,7 @@ flowchart TD
 1. **Configure environment variables:**
    ```bash
    cp .env.example .env
-   # Edit .env and set your OPENAI_API_KEY (and optional MONDAY_API_KEY / MONDAY_BOARD_ID)
+   # Edit .env and set GEMINI_API_KEY (free at https://aistudio.google.com/apikey) or OPENAI_API_KEY
    ```
 
 2. **Start PostgreSQL (pgvector) + Helpdesk Agent:**

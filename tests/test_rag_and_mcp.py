@@ -136,3 +136,20 @@ async def test_mcp_stdio_handshake_lists_tools():
                 "create_db_ticket",
             }.issubset(tool_names)
 
+
+def test_provider_selection_prefers_gemini_free_tier(monkeypatch):
+    from app.agent.graph import _extract_text_content
+    from app.config import get_settings
+
+    monkeypatch.setenv("LLM_PROVIDER", "auto")
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaSyTestFakeKey12345")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    get_settings.cache_clear()
+
+    s = get_settings()
+    assert s.active_llm_provider == "gemini"
+    assert s.active_tts_provider == "edge"
+    assert _extract_text_content([{"type": "text", "text": "Hello E102"}]) == "Hello E102"
+
+    get_settings.cache_clear()
+

@@ -4,26 +4,21 @@ from __future__ import annotations
 
 from typing import Any
 
-from openai import OpenAI
 from pgvector.psycopg import register_vector
 import psycopg
 from psycopg.rows import dict_row
 
 from app.config import get_settings
+from app.llm.factory import embed_query
 
 
 def search_policies(query: str, top_k: int = 4, min_similarity: float = 0.25) -> list[dict[str, Any]]:
     """Retrieve the top-k matching HR/IT policy chunks with source citations."""
     settings = get_settings()
-    if not settings.has_openai_key:
-        raise RuntimeError("OPENAI_API_KEY is required for policy semantic search.")
+    if not settings.has_llm_key:
+        raise RuntimeError("GEMINI_API_KEY or OPENAI_API_KEY is required for policy semantic search.")
 
-    client = OpenAI(api_key=settings.openai_api_key)
-    emb_resp = client.embeddings.create(
-        model=settings.openai_embedding_model,
-        input=query.strip(),
-    )
-    query_vec = emb_resp.data[0].embedding
+    query_vec = embed_query(query)
 
     with psycopg.connect(settings.database_url, row_factory=dict_row) as conn:
         register_vector(conn)

@@ -94,11 +94,13 @@ async def health_check() -> dict[str, Any]:
         db_error = str(exc)
 
     return {
-        "status": "ok" if (db_ok and settings.has_openai_key) else "degraded",
+        "status": "ok" if (db_ok and settings.has_llm_key) else "degraded",
         "postgres_connected": db_ok,
         "postgres_error": db_error,
         "policy_chunks_indexed": policy_chunks,
-        "openai_configured": settings.has_openai_key,
+        "llm_provider": settings.active_llm_provider,
+        "llm_configured": settings.has_llm_key,
+        "tts_provider": settings.active_tts_provider,
         "ticket_mode": "monday.com" if settings.has_monday_config else "mock_postgres",
     }
 
