@@ -82,7 +82,9 @@ EVAL_CASES: list[EvalCase] = [
 
 async def run_all() -> None:
     print("# 10-Question Evaluation Results\n")
-    for case in EVAL_CASES:
+    for idx, case in enumerate(EVAL_CASES):
+        if idx > 0:
+            await asyncio.sleep(1.5)
         res = await run_helpdesk_agent(case.question, channel="text")
         sources = ", ".join(s.get("citation", "") for s in res.sources) or "None"
         tools = ", ".join(res.tools_used) or "None"

@@ -68,8 +68,7 @@ CREATE TABLE IF NOT EXISTS policy_chunks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_policy_chunks_embedding
-    ON policy_chunks USING ivfflat (embedding vector_cosine_ops)
-    WITH (lists = 10);
+    ON policy_chunks USING hnsw (embedding vector_cosine_ops);
 
 -- Seed Employees (E101 - E105)
 INSERT INTO employees (

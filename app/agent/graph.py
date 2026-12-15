@@ -343,7 +343,7 @@ async def run_helpdesk_agent(
     }
 
     graph = get_compiled_graph()
-    final_state = await graph.ainvoke(initial_state, config={"recursion_limit": 12})
+    final_state = await graph.ainvoke(initial_state, config={"recursion_limit": 16})
 
     return AgentRunResult(
         answer=final_state.get("final_response", ""),
